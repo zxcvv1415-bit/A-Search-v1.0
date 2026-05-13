@@ -1,185 +1,203 @@
-# Auto Search — Pre-Purchase Car Inspection Marketplace
+# Auto Search — маркетплейс инспекций подержанных автомобилей
 
-> **Status:** Q1 Months 1 & 2 — ✅ 100 % complete.
+> 🇷🇺 Главная страница на русском. English version: [`README.en.md`](README.en.md).
+>
+> **Статус Q1:** Этап 1 (авторизация + базовая структура) — ✅ выполнен.
+> Этап 2 (география + поиск) — ✅ выполнен.
 
-Auto Search is a multi-surface marketplace that connects people buying
-used cars (DE / AT / UA) with **certified workshops and inspectors**.
-The buyer pastes a listing link (mobile.de, autoscout24, kleinanzeigen, …)
-and an inspector verifies the vehicle in person, then delivers a
-TÜV-style PDF report with photos and videos within 24 hours.
+Auto Search — это **операционная платформа и маркетплейс** для
+предпокупочной проверки подержанных автомобилей. Покупатель из
+Германии, Австрии или Украины вставляет ссылку на объявление
+(mobile.de, autoscout24, kleinanzeigen и др.), а сертифицированный
+инспектор лично выезжает к машине, проводит проверку в стиле TÜV
+по 60-точечному чеклисту и присылает PDF-отчёт за 24 часа.
 
-This repository contains the **clean reference implementation** of the
-first two foundation stages of the platform:
+Документация в корне:
 
-* **Stage 1 — Authentication & base structure** (login / register / roles /
-  middleware / API skeleton).
-* **Stage 2 — Geography & search** (city catalogue, geo-located workshops,
-  radius search, city filter, map/list pairing).
-
-The wider platform (orchestrator, payments, parsers, reputation, chat,
-intelligence engine, ML demand forecasting, etc.) is documented in
-[`docs/PROJECT_OVERVIEW_TECHNICAL.md`](docs/PROJECT_OVERVIEW_TECHNICAL.md)
-and [`docs/PROJECT_OVERVIEW_SIMPLE.md`](docs/PROJECT_OVERVIEW_SIMPLE.md).
-
----
-
-## Repository layout
-
-```
-asearch/
-├── backend/         FastAPI + MongoDB API
-│   ├── server.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── app/
-│       ├── core/        config, db, security, utils, geo
-│       ├── system/      auth, health
-│       └── marketplace/ cities, providers
-│
-├── frontend/        Expo (React Native) mobile app
-│   ├── app/             expo-router screens
-│   │   ├── _layout.tsx, index.tsx
-│   │   ├── login.tsx, register.tsx, forgot-password.tsx
-│   │   ├── city-select.tsx
-│   │   └── home.tsx
-│   └── src/
-│       ├── services/api.ts
-│       └── context/{Auth,City}Context.tsx
-│
-├── web-app/         Vite + React (web ops surface)
-│   └── src/
-│       ├── pages/{Login,Register,Search}Page.tsx
-│       ├── components/LiveMap.tsx  (react-leaflet)
-│       └── services/api.ts
-│
-├── admin/           Vite + React (admin console)
-│   └── src/
-│       ├── pages/{Login,Dashboard}Page.tsx
-│       └── services/api.ts
-│
-└── docs/
-    ├── ARCHITECTURE.md
-    ├── STAGE_1_AUDIT.md
-    ├── STAGE_2_AUDIT.md
-    ├── PROJECT_OVERVIEW_TECHNICAL.md
-    └── PROJECT_OVERVIEW_SIMPLE.md
-```
+| Файл                        | О чём                                                |
+|-----------------------------|------------------------------------------------------|
+| **`README.md`** (этот файл) | Общее описание проекта, ключевые цифры и ссылки      |
+| **`ЛОГИКА_ПРОЕКТА.md`**     | Полная логика платформы: все кабинеты, расчёты, пакеты, оплаты, парсеры, ML и т.д. |
+| **`АРХИТЕКТУРА.md`**        | Архитектура: поверхности, как они общаются, БД, роли |
+| `docs/RU/`                  | Углублённые документы на русском (обзор, аудиты)     |
+| `docs/`                     | Технические документы на английском                   |
 
 ---
 
-## Quick start
+## 🚗 В одном абзаце
 
-### Prerequisites
+Покупка б/у машины «вслепую» — дорого и рискованно. Мы соединяем
+покупателей с локальными инспекторами в их городе. Покупатель
+платит фиксированную цену (от **120 €**) — инспектор за **24 часа**
+осматривает машину, делает фото и видео, заполняет
+**60-точечный чеклист** и выдаёт PDF-отчёт. Платформа берёт
+комиссию 20–30 %, остальное уходит инспектору через Stripe / PayPal.
 
-* Python ≥ 3.10, Node ≥ 18, Yarn (or npm), MongoDB ≥ 5.
+---
 
-### 1. Backend
+## 🧩 Из чего состоит платформа
+
+```
+                ┌──────────────────────────────────────────┐
+                │           Backend (FastAPI + MongoDB)     │
+                │   Источник истины, REST API /api/*        │
+                └─────────────────────┬────────────────────┘
+                                      │
+        ┌─────────────────┬───────────┴───────────┬─────────────────┐
+        │                 │                       │                 │
+   📱 Мобильное      🌐 Веб-сайт             🛡 Админ-консоль    👤 Кабинеты
+   приложение         (Vite + React +         (Vite + React)      ролей:
+   (Expo SDK 54 +     React-Leaflet)                              user /
+   React Native)                                                  provider /
+                                                                  admin /
+                                                                  operator
+```
+
+Подробности — в [`АРХИТЕКТУРА.md`](АРХИТЕКТУРА.md).
+
+---
+
+## 👥 Четыре кабинета, четыре сценария
+
+| Кабинет                | Кто                  | Главная задача                                  |
+|------------------------|----------------------|-------------------------------------------------|
+| **Покупатель** (`user`)    | Тот, кто покупает машину | Найти инспектора, оформить заявку, получить отчёт |
+| **Провайдер** (`provider`) | Мастерская / инспектор   | Получать заявки, проводить инспекции, зарабатывать |
+| **Админ** (`admin`)        | Сотрудник платформы       | Управлять каталогом, ценами, репутацией          |
+| **Оператор** (`operator`)  | Дежурный диспетчер        | Видеть live-поток, ускорять распределение в пик   |
+
+Полное описание каждого кабинета (что видит, что делает, какие
+кнопки) — в [`ЛОГИКА_ПРОЕКТА.md`](ЛОГИКА_ПРОЕКТА.md).
+
+---
+
+## 🏙 Где работаем
+
+**Сейчас:** 25 городов
+
+- 🇩🇪 Германия — 20 (Berlin, Hamburg, München, Köln, Frankfurt, Stuttgart,
+  Düsseldorf, Leipzig, Dortmund, Essen, Bremen, Dresden, Hannover,
+  Nürnberg, Duisburg, Bochum, Wuppertal, Bielefeld, Bonn, Münster).
+- 🇦🇹 Австрия — 2 (Wien, Salzburg).
+- 🇺🇦 Украина — 3 (Київ, Львів, Одеса).
+
+**Дальше:** Швейцария → Нидерланды → Польша → Чехия.
+
+---
+
+## 💰 Как зарабатывает платформа
+
+- **Комиссия с инспекции** — 20–30 % с каждой выполненной заявки.
+- **Пакеты кредитов** — 1 / 3 / 5 инспекций со скидкой для тех, кто
+  выбирает машину долго.
+- **Boost-видимость** для мастерских (ограниченная ≤25 %).
+- **B2B-подписка** для дилеров и лизинговых компаний.
+- **Sора экспериментов** — A/B-тесты цены, surge-надбавки в пик.
+
+Подробные расчёты, цены, формулы — в
+[`ЛОГИКА_ПРОЕКТА.md`](ЛОГИКА_ПРОЕКТА.md) (раздел «Экономика»).
+
+---
+
+## ✅ Что готово к этому моменту
+
+**Этап 1 — Фундамент (Месяц 1):**
+
+- Регистрация / вход / восстановление пароля.
+- Bcrypt-пароли, JWT-сессии.
+- Три роли (`user`, `provider`, `admin`).
+- Middleware: CORS, наблюдаемость, единый формат ошибок.
+- Формы авторизации на всех 4 продуктах.
+
+**Этап 2 — География и поиск (Месяц 2):**
+
+- Каталог 25 городов.
+- Координаты + тег города на каждой мастерской.
+- Поиск по радиусу с **композитным скором** (расстояние + рейтинг +
+  скорость ответа + онлайн-статус).
+- Фильтр по городу и свободный текстовый поиск.
+- Экран выбора города в мобильном приложении.
+- Карта OpenStreetMap на веб-сайте + связка «маркер ↔ карточка».
+- Карта покрытия по городам и таблица СТО в админ-консоли.
+
+**Бонус (готова инфраструктура для следующих этапов):**
+
+- Шаблоны кабинетов customer / provider / admin.
+- Модель организаций с услугами (`serviceIds`).
+- Демо-данные: админ + 8 мастерских в 4 городах.
+
+Полная сверка с ТЗ — в
+[`docs/RU/АУДИТ_ЭТАП_1.md`](docs/RU/АУДИТ_ЭТАП_1.md) и
+[`docs/RU/АУДИТ_ЭТАП_2.md`](docs/RU/АУДИТ_ЭТАП_2.md).
+
+---
+
+## 🗺 Дорожная карта
+
+| Период | Что появится                                                  |
+|--------|----------------------------------------------------------------|
+| **Q1 М1** ✅ | Авторизация + роли + middleware                            |
+| **Q1 М2** ✅ | География + поиск + карта                                  |
+| Q1 М3       | Каталог услуг + фильтрация по типу инспекции                |
+| Q2 М4       | Полный сценарий заявки + онлайн-оплата (Stripe / PayPal)    |
+| Q2 М5       | Чат покупатель ↔ инспектор + push-уведомления               |
+| Q2 М6       | Реальные PDF-отчёты с фото / видео / GPS + 60-точечный чек  |
+| Q3          | ML-прогнозы спроса, surge-цены, A/B-эксперименты            |
+| Q4          | Расширение в CH / NL / PL                                    |
+
+---
+
+## 🚀 Быстрый старт
+
+### Backend
 
 ```bash
 cd backend
 cp .env.example .env
-# edit JWT_SECRET, ADMIN_PASSWORD if needed
 pip install -r requirements.txt
 uvicorn server:app --host 0.0.0.0 --port 8001 --reload
 ```
 
-On first boot the backend:
+На первом запуске автоматически создаются:
 
-1. creates indexes (`users.email`, `organizations.slug`, `2dsphere`, `city`),
-2. seeds the **admin user** (`admin@autosearch.local` / `Admin123!`),
-3. seeds **8 demo workshops** across Berlin, Hamburg, Munich, Frankfurt.
+- учётка админа: `admin@autosearch.local` / `Admin123!`
+- 8 демо-мастерских в Berlin / Hamburg / München / Frankfurt
+- индексы MongoDB (2dsphere для гео + уникальные).
 
-Verify:
-
-```bash
-curl http://localhost:8001/api/health
-# {"status":"ok","db":"connected","timestamp":"..."}
-
-curl http://localhost:8001/api/cities | head
-# 25 cities (DE/AT/UA) with providersCount
-
-curl "http://localhost:8001/api/marketplace/providers?city=berlin&lat=52.52&lng=13.405"
-# {"providers":[…],"total":3}
-```
-
-### 2. Mobile app (Expo)
+### Мобильное приложение
 
 ```bash
-cd frontend
-yarn install
-cp .env.example .env   # point EXPO_PUBLIC_API_URL at backend
-yarn start             # opens Expo dev server (Metro)
+cd frontend && yarn install && yarn start
 ```
 
-Open it on a physical device (Expo Go) or `iOS / Android` simulator.
-
-### 3. Web app
+### Веб-сайт
 
 ```bash
-cd web-app
-yarn install
-cp .env.example .env   # VITE_API_URL=http://localhost:8001
-yarn dev               # → http://localhost:5173
+cd web-app && yarn install && yarn dev    # http://localhost:5173
 ```
 
-### 4. Admin console
+### Админ-консоль
 
 ```bash
-cd admin
-yarn install
-cp .env.example .env
-yarn dev               # → http://localhost:5174
+cd admin && yarn install && yarn dev      # http://localhost:5174
 ```
-
-Login with `admin@autosearch.local` / `Admin123!`.
 
 ---
 
-## API surface
+## 📚 Куда копнуть глубже
 
-| Method | Path                                | Auth     | Stage |
-|--------|-------------------------------------|----------|-------|
-| GET    | `/api/health`                       | public   | —     |
-| POST   | `/api/auth/register`                | public   | 1     |
-| POST   | `/api/auth/login`                   | public   | 1     |
-| GET    | `/api/auth/me`                      | Bearer   | 1     |
-| POST   | `/api/auth/forgot-password`         | public   | 1     |
-| POST   | `/api/auth/reset-password`          | public   | 1     |
-| GET    | `/api/cities`                       | public   | 2     |
-| GET    | `/api/cities/{code}`                | public   | 2     |
-| GET    | `/api/marketplace/providers`        | public   | 2     |
-| GET    | `/api/marketplace/providers/{slug}` | public   | 2     |
-
-Full request / response schemas live in
-[`docs/PROJECT_OVERVIEW_TECHNICAL.md`](docs/PROJECT_OVERVIEW_TECHNICAL.md#api-reference).
+| Хотите узнать про...               | Откройте                                                  |
+|------------------------------------|-----------------------------------------------------------|
+| Что вообще делает платформа         | [`ЛОГИКА_ПРОЕКТА.md`](ЛОГИКА_ПРОЕКТА.md)                |
+| Как платформа устроена внутри       | [`АРХИТЕКТУРА.md`](АРХИТЕКТУРА.md)                        |
+| Что именно сделано на Этапе 1       | [`docs/RU/АУДИТ_ЭТАП_1.md`](docs/RU/АУДИТ_ЭТАП_1.md)    |
+| Что именно сделано на Этапе 2       | [`docs/RU/АУДИТ_ЭТАП_2.md`](docs/RU/АУДИТ_ЭТАП_2.md)    |
+| Общую картину одним документом      | [`docs/RU/ОБЗОР_ПРОЕКТА.md`](docs/RU/ОБЗОР_ПРОЕКТА.md)  |
+| English version                     | [`README.en.md`](README.en.md)                            |
+| Technical deep-dive (EN)            | [`docs/PROJECT_OVERVIEW_TECHNICAL.md`](docs/PROJECT_OVERVIEW_TECHNICAL.md)|
 
 ---
 
-## Roles
+## 📄 Лицензия
 
-| Role       | Capabilities                                         |
-|------------|------------------------------------------------------|
-| `user`     | book inspections, browse workshops                   |
-| `provider` | own a workshop profile, accept jobs, deliver reports |
-| `admin`    | manage catalogue, view ops dashboard, audit          |
-
-Roles are stored in `users.role` and carried in the JWT payload. Routes
-that require elevated permission use `Depends(require_admin)` or
-`Depends(require_provider)` in FastAPI.
-
----
-
-## Configuration cheat-sheet
-
-| File                     | Purpose                                |
-|--------------------------|----------------------------------------|
-| `backend/.env`           | Mongo URL, JWT secret, admin seed      |
-| `frontend/.env`          | `EXPO_PUBLIC_API_URL`                  |
-| `web-app/.env`           | `VITE_API_URL`                         |
-| `admin/.env`             | `VITE_API_URL`                         |
-
----
-
-## License
-
-MIT — see [`LICENSE`](LICENSE).
+MIT — см. [`LICENSE`](LICENSE).
