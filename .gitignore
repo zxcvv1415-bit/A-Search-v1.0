@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+*.env.local
+*.env.production
+
+# Node
+node_modules/
+dist/
+build/
+.expo/
+.expo-shared/
+.cache/
+.metro-cache/
+yarn.lock
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
